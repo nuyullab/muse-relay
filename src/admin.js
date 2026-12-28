@@ -69,7 +69,7 @@ async function connect(env, data, origin) {
   const path = legacy ? "/telegram" : "/telegram/" + bot.id;
   await telegram(runtime, "setWebhook", {
     url: origin + path, secret_token: legacy ? env.WEBHOOK_SECRET : await hookSecret(env, bot.id),
-    allowed_updates: ["message", "my_chat_member"], max_connections: 4, drop_pending_updates: false,
+    allowed_updates: ["message", "my_chat_member", "callback_query"], max_connections: 4, drop_pending_updates: false,
   });
   await env.DB.prepare("UPDATE channels SET username=?,connected=1 WHERE id=?")
     .bind(bot.username.toLowerCase(), bot.id).run();

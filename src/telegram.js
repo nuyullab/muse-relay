@@ -178,6 +178,72 @@ export async function receive(update, env, ctx, bot, ownerRevision) {
   if (result.meta.changes && !ambient) ctx.waitUntil(typing(env, { chat_id: m.chat.id, thread_id: thread }));
 }
 
+
+// --- Tools Video Affiliate: inline keyboard (tombol bisa diklik) ---
+export const VIDEO_KEYBOARDS = {
+  main: { inline_keyboard: [
+    [{ text: "🎬 Buat Video", callback_data: "va:flow:start" }],
+    [{ text: "🎨 Pilih Gaya", callback_data: "va:menu:style" }, { text: "✍️ Teks Promo", callback_data: "va:menu:promo" }],
+    [{ text: "🎵 Musik", callback_data: "va:menu:music" }, { text: "✅ Hasil", callback_data: "va:menu:result" }],
+  ]},
+  style: { inline_keyboard: [
+    [{ text: "👑 Navy-Emas Premium", callback_data: "va:style:navy" }],
+    [{ text: "⚡ Neon Bold", callback_data: "va:style:neon" }],
+    [{ text: "🌸 Pastel Lembut", callback_data: "va:style:pastel" }],
+    [{ text: "⬅️ Menu Utama", callback_data: "va:menu:main" }],
+  ]},
+  music: { inline_keyboard: [
+    [{ text: "🎉 Ceria", callback_data: "va:music:ceria" }],
+    [{ text: "🌿 Santai", callback_data: "va:music:santai" }],
+    [{ text: "🔇 Tanpa Musik", callback_data: "va:music:none" }],
+    [{ text: "⬅️ Menu Utama", callback_data: "va:menu:main" }],
+  ]},
+  confirm: { inline_keyboard: [
+    [{ text: "✅ GAS Buat Video", callback_data: "va:confirm:gas" }],
+    [{ text: "🎨 Ganti Gaya", callback_data: "va:menu:style" }, { text: "🎵 Ganti Musik", callback_data: "va:menu:music" }],
+    [{ text: "⬅️ Menu Utama", callback_data: "va:menu:main" }],
+  ]},
+};
+export function keyboardFor(text) {
+  const s = String(text || "");
+  if (s.includes("🎨 Pilih gaya videonya")) return VIDEO_KEYBOARDS.style;
+  if (s.includes("🎵 Pilih musiknya")) return VIDEO_KEYBOARDS.music;
+  if (s.includes("🧾 Ringkasan")) return VIDEO_KEYBOARDS.confirm;
+  if (s.includes("Tools Video Affiliate") || (s.includes("🎬 Buat Video") && s.includes("✅ Hasil"))) return VIDEO_KEYBOARDS.main;
+  return undefined;
+}
+export const CALLBACK_TEXT = {
+  "va:flow:start": "Buat Video",
+  "va:menu:main": "/buatvideo",
+  "va:menu:style": "Pilih Gaya",
+  "va:menu:promo": "Teks Promo",
+  "va:menu:music": "Musik",
+  "va:menu:result": "Hasil",
+  "va:style:navy": "Gaya: Navy-Emas Premium",
+  "va:style:neon": "Gaya: Neon Bold",
+  "va:style:pastel": "Gaya: Pastel Lembut",
+  "va:music:ceria": "Musik: Ceria",
+  "va:music:santai": "Musik: Santai",
+  "va:music:none": "Musik: Tanpa musik",
+  "va:confirm:gas": "GAS",
+};
+export async function receiveCallback(update, env, ctx, bot) {
+  const cb = update.callback_query;
+  const text = CALLBACK_TEXT[cb?.data];
+  try { await telegram(env, "answerCallbackQuery", { callback_query_id: cb.id }); } catch {}
+  if (!text || !cb.message?.chat || !cb.from || cb.from.is_bot) return;
+  const message = {
+    message_id: cb.message.message_id,
+    chat: cb.message.chat,
+    from: cb.from,
+    date: Math.floor(Date.now() / 1000),
+    text,
+    reply_to_message: cb.message,
+    ...(cb.message.is_topic_message ? { is_topic_message: true, message_thread_id: cb.message.message_thread_id } : {}),
+  };
+  await receive({ update_id: update.update_id, message }, env, ctx, bot, null);
+}
+
 export async function typing(env, job) {
   try {
     await telegram(env, "sendChatAction", {
@@ -221,6 +287,10 @@ export async function publish(env, job, event, upload) {
   if (!final && parts.length > 1) parts.splice(0, parts.length, parts[0] + " … ▌");
   for (const [index, text] of parts.entries()) {
     const base = { chat_id: job.chat_id, text, link_preview_options: { is_disabled: true } };
+    if (final && index === parts.length - 1) {
+      const kb = keyboardFor(body);
+      if (kb) base.reply_markup = kb;
+    }
     if (ids[index]) {
       await telegram(env, "editMessageText", { ...base, message_id: ids[index] });
     } else {

@@ -1,4 +1,4 @@
-import { BridgeError, receive } from "./telegram.js";
+import { BridgeError, receive, receiveCallback } from "./telegram.js";
 import { adminAuth, botEnv, digest, hookSecret, saveLegacyKey } from "./security.js";
 import { admin } from "./admin.js";
 import { jobFile, poll, ready, report } from "./queue.js";
@@ -72,7 +72,10 @@ async function route(request, env, ctx) {
       .bind(Number(hook[1] || env.BOT_TOKEN?.split(":")[0] || 0)).first();
     if (!bot || Boolean(hook[1]) !== Boolean(bot.token_box)) throw new BridgeError(503, "bot_unavailable");
     const update = await readJson(request);
-    if (!await observeGroup(env.DB, update, bot) && update.message) {
+    if (update.callback_query) {
+      const runtime = await botEnv(env, bot);
+      await receiveCallback(update, runtime, ctx, bot);
+    } else if (!await observeGroup(env.DB, update, bot) && update.message) {
       const runtime = await botEnv(env, bot);
       const revision = ownerRevision(update.message, bot);
       if (!await ownerCommand(runtime, update.message, bot, revision)) {
